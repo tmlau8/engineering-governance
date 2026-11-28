@@ -41,6 +41,12 @@ accepted rule; use a focused full spec and the required review evidence.
 
 ## Adoption and trust
 
+New projects and adoption refreshes must complete the [required onboarding
+acceptance](docs/adoption.md#required-onboarding-acceptance) and retain a
+[project onboarding record](docs/onboarding-record.template.md). Configure,
+validate and explicitly activate the tested boundary; pulling this repository
+does not activate enforcement. The procedure is documented, not an automated installer.
+
 An adopting repository records an immutable source commit, version and manifest
 digest, vendors the exact release bundle and supplies a reviewed project adapter.
 Agents explicitly read that local policy through `AGENTS.md`; a Claude entry point

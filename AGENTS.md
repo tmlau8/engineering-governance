@@ -5,6 +5,12 @@ adapter and assigned specification before work. Preserve all applicable CODE rul
 Existing project instructions add stack-specific obligations; do not copy the
 shared policy into parallel independently maintained rule lists.
 
+For every project adoption or refresh, follow `docs/adoption.md`'s required
+configure/validate/activate checklist and retain a completed onboarding record
+using `docs/onboarding-record.template.md`. Missing evidence blocks the relevant
+readiness claim. Do not treat copied instructions, repository registration or a
+successful trial in another project as proof of operational enforcement.
+
 Use feature branches and PRs. Human merge and explicit release authority remain
 separate. Publication and merge authorisations belong to their scoped release/PR
 records; none is granted by this standing contributor contract.

@@ -1,5 +1,10 @@
 # Guarded task pilot
 
+Before claiming a new project's guarded route is ready, complete the
+[required onboarding acceptance](adoption.md#required-onboarding-acceptance),
+including its reviewer operating path, actual toolchain and dashboard checks.
+Controller installation alone does not complete project onboarding.
+
 This controller governs only the Codex CLI sessions it launches. Existing Desktop
 chats, owner GitHub actions and other tools remain outside it. Keep normal human
 merge and separate release decisions. No paid GitHub feature is needed for this
