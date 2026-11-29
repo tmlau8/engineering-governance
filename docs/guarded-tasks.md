@@ -33,6 +33,11 @@ root/common-dir/HEAD/index/working bytes and executable modes bind each task.
 
 ## Prepare, inspect and approve
 
+Check the [reviewer route](reviewer-readiness.md) before preparing design reviews.
+The guarded permit uses the triggered role set on the exact **design** revision.
+The merge gate uses fresh review records for the **implemented diff** and observed
+tests. Clearance and the owner's later approval of the exact permit are separate.
+
 In response to the owner's go-ahead for a scoped change, follow the
 [review handoff](review-handoff.md) and dispatch the required reviewers before
 preparing an implementation permit. Carry forward the private status record

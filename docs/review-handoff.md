@@ -23,7 +23,11 @@ findings and decision reference. Review clearance stays with its original revisi
    output binds the revision, base, spec, paths, controller (including the policy
    inputs) and adapter to a digest.
    Save it to project-private evidence storage outside the builder workspace.
-2. Map its path-triggered assignments to the project reviewer roster. Also apply
+2. Resolve the approved external checkout using the project's `governance.checkout`
+   local Git setting. In that checkout, read `docs/reviewer-readiness.md` and run
+   `workflow/reviewer_readiness.py`. The adopted local copy does not include that
+   external guide or tool. Investigate missing or stale slots as
+   reviewer setup work. Map path-triggered assignments to the project roster. Apply
    property-based requirements from the project workflow. When only semantic
    triggers apply, dispatch their specialists and the required adversarial and
    quality reviews even if the planner returns no assignments. Principal review
@@ -97,6 +101,8 @@ separately. Record actual dispatch and revision-bound results as evidence.
    locator is an onboarding blocker. Record the owner's approved scope with the
    task evidence. Assign one active dispatcher per task until concurrent dispatch
    is separately tested.
+   Complete the approved, live reviewer rehearsal and retain per-role route
+   evidence in the private directory before calling the route operational.
 3. Validate with the project's normal entry points. In one session, revise the
    specification after findings and verify dispatch for the new revision. In a
    fresh session, resolve the same repository and task, resume the required work

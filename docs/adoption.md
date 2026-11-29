@@ -41,6 +41,11 @@ identity control. Owner approval to proceed authorises work; it cannot certify a
 review or replace the later exact task permit. Request owner action only for a
 specific unresolved authority/setup dependency the orchestrator cannot resolve.
 
+For C5 and V4, complete the [reviewer route check and live rehearsal](reviewer-readiness.md)
+before calling guarded development ready. Record the operator's route evidence
+and the missing or stale slots in the project's acceptance record. An installed
+runner or a successful fixture run certifies only the tested tooling.
+
 ### Validate
 
 Run safe, bounded acceptance checks on the project's intended runtime and route.
