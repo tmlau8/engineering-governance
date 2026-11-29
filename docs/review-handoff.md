@@ -5,6 +5,17 @@ orchestrator starts its standing reviews in that turn. A project may use its
 existing review dispatch tools. The owner approves the exact build permit later,
 after inspecting the evidence. Preparing a brief is only the first step.
 
+**On every start or resume**, read the project instructions and locate the active
+handoff by repository identity, task ID and current revision. Read the latest
+private status and follow linked prior records before planning, editing or asking
+for a decision. The recorded go-ahead and reviewer state travel with the task.
+The same procedure applies in an existing chat, a fresh chat and a linked
+worktree. If multiple tasks match, confirm the intended task before dispatch.
+If current HEAD has no record yet, use the latest in-scope task record, confirm
+its relationship to HEAD and the owner's scope, and open a new handoff for HEAD.
+This includes revisions committed outside the current session. Preserve the old
+findings and decision reference. Review clearance stays with its original revision.
+
 1. Use the trusted external governance checkout. The planner is available there,
    outside the vendored policy bundle. Identify the scoped task,
    specification, clean feature revision and expected write paths. Run
@@ -35,58 +46,59 @@ after inspecting the evidence. Preparing a brief is only the first step.
    completed work and the next blocker without revealing
    secrets or raw transcripts.
 4. Resolve findings and collect the required revision-bound review records.
+   Committing a revised specification after findings immediately starts another
+   review round in that same workflow turn. Rebuild the handoff for the new HEAD,
+   link the previous findings, and dispatch the required reviewers for the new
+   revision. For work in progress, check each recorded assignment before
+   dispatching it again. A principal review of an update does not replace review
+   of the revised specification. Report which required reviews were dispatched,
+   which findings remain, and any specifically attempted reviewer route that
+   could not be used. A new brief is not evidence of a dispatch.
    Verify actual reviewer authority before counting clearance. Use the existing
    guarded `prepare` command only when the evidence is ready for the owner's
    inspection. The owner then approves the exact packet from their terminal.
 
 The planner is a read-only aid for the orchestrator. It cannot approve a review,
-authenticate credentials, launch reviewers, or issue a permit. A planned slot is
-different from an actual dispatch. Native client instructions drive that dispatch
-and aren’t a technical enforcement boundary. Exercise the project’s normal
-entry point with actual reviewers and retain the results before declaring it ready.
+authenticate credentials, launch reviewers, or issue a permit. Repository
+instructions drive dispatch. The guarded runner evaluates the build permit
+separately. Record actual dispatch and revision-bound results as evidence.
 
-## Senior Concierge local continuation pilot
+## Adopt and verify in a project
 
-The Codex hooks invoke `workflow/review_stop_hook.py` and read an external task
-file. Install the helper and its Git reader from one reviewed immutable
-governance commit outside the product checkout. Record that commit and both
-file hashes in the local adoption record, separately from the policy bundle pin.
-The Stop hook prompts the selected session to continue once when an enrolled
-revision still needs review dispatch.
-The hook asks for a handoff and creates no reviewer or implementation authority.
-The repository, branch and related revision are checked independently of the
-chat's directory. Related revisions whose full cumulative diff stays within the
-enrolled design paths require their own handoff.
+1. From the approved external governance checkout, install the shared copy and
+   contributor reference in the project via the standard command below. The pin
+   is separate from the existing policy bundle. Select the source commit
+   independently of any adoption PR and remove `--apply` to verify the copy.
 
-Choose the installation from the chat that will actually run the pilot:
+   ```sh
+   python3 -B workflow/adopt_review_workflow.py --project /path/to/repository \
+     --source-commit APPROVED_GOVERNANCE_COMMIT --apply
+   ```
 
-- For an existing chat rooted outside the repository, use Codex's user hook
-  source and pass the exact existing session ID as the helper's third argument
-  (after the script and private state path). Record the same ID and the observed
-  session directory under `existing_chat` in the private task file. This route
-  checks the ID before reading task state, and also checks the observed session
-  directory. It uses the enrolled repo for Git checks. Future turns in that chat
-  recover the recorded go-ahead without a selection phrase. Review both exact
-  hook commands in Codex before letting them run.
-- For a new project-rooted chat, use project-local hooks and omit the fixed
-  session argument and `existing_chat` data. Trust the project and hooks. The
-  owner selects a chat with `Continue F-ASSIST-002-REQUEST`, which does not grant
-  new authority. Keep the hook definition out of the tracked product snapshot.
+   Track `.governance/review-handoff.md`, `.governance/review-workflow.json`,
+   and `AGENTS.md` in the adoption commit. Use the same command with
+   `--require-committed` in a fresh checkout to verify the adopted bytes. For an
+   upgrade, verify the current pin, then explicitly replace the guide and receipt
+   in a reviewed adoption change and verify the new approved source. The installer
+   refuses to overwrite a differing copy or receipt.
 
-Set `enabled` to `false` in the external task file to pause continuation. A user
-instruction to stop or pause takes priority over continuation. To change chats,
-the owner disables continuation and preserves the task record and previous
-registration. For project-local mode, archive the sibling `*.session.json` and
-select the replacement session. For a fixed session, update the private mapping
-and hook arguments to the exact replacement session and review the new hook
-definitions. The hook can nudge again on a later turn while a handoff remains
-pending.
+2. Identify the approved external planner/adapter, project reviewer roster,
+   and private task evidence location in project-owned configuration or instructions.
+   The operator configures private paths in Git local config for the registered
+   Git identity and common directory. Record the owner's approved scope with the
+   task evidence. Assign one active dispatcher per task until concurrent
+   dispatch is separately tested.
+3. Validate with the project's normal entry points. In one session, revise the
+   specification after findings and verify dispatch for the new revision. In a
+   fresh session, resolve the same repository and task, resume the required work
+   and confirm that already recorded assignments are not duplicated. Exercise
+   a linked worktree and an unavailable reviewer. Verify the original decision
+   is reused for in-scope work and the exact build permit remains separate.
 
-For the current revision, reconcile every required slot in the private status
-record. Use `dispatched`, `findings_returned`, `qualified_reviews_ready`, or
-`route_blocked` in `submitted_revisions` with `all_assignments_reconciled: true`
-and an `evidence` reference to that record. A slot needs actual dispatch or a
-specific reason the approved route could not be used. A plan or a partially
-dispatched set stays pending. A reconciled entry suppresses further nudges for
-that revision. The regular orchestrator still owns findings, re-review, credential
-verification, and the build packet.
+Keep an evidence reference for every required review slot. Use the task record to
+show actual dispatch, returned findings, qualified clearance, or the specific
+reason an attempted route was unavailable. Review dispatch is complete when
+every required slot has an actual assignment or an investigated blocker. Full
+clearance still requires all applicable qualified review evidence. Keep live
+acceptance open until the team can observe revision re-review and fresh-session
+resumption from the project's standard workflow.

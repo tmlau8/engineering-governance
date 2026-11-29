@@ -117,6 +117,10 @@ adoption.json in a PR cannot self-approve a weakening.
 
 ## 3. Wire the clients
 
+Use the standard [review handoff adoption command](review-handoff.md#adopt-and-verify-in-a-project)
+to copy and verify the approved review guide and install its shared contributor
+reference. Use the same command for an existing repo and a new repo.
+
 Merge an explicit reading instruction into the existing AGENTS.md, preserving the
 architecture/build/domain reading order:
 
