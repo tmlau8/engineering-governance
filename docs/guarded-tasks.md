@@ -33,6 +33,11 @@ root/common-dir/HEAD/index/working bytes and executable modes bind each task.
 
 ## Prepare, inspect and approve
 
+In response to the owner's go-ahead for a scoped change, follow the
+[review handoff](review-handoff.md) and dispatch the required reviewers before
+preparing an implementation permit. Carry forward the private status record
+when resuming an interrupted task.
+
 From the governance checkout, the orchestrator prepares the request. Replace the
 example fields with inspected real evidence; the example grants no approval.
 

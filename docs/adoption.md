@@ -32,7 +32,9 @@ another project's runtime, toolchain or workflow.
 
 The project orchestrator owns dispatching the required SME, adversarial and quality
 reviews, collecting their records, resolving findings and reporting the actual
-status to the owner. Within an already authorised scope, do not require the owner
+status to the owner. Wire the [review handoff](review-handoff.md) into the project's
+normal entry point and test actual dispatch and resumption. Within an already
+authorised scope, do not require the owner
 to request every standing review separately. Investigate unknown reviewer setup
 and complete independent analysis that is possible, while recording any unmet
 identity control. Owner approval to proceed authorises work; it cannot certify a
