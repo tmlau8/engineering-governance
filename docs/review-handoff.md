@@ -44,3 +44,34 @@ authenticate credentials, launch reviewers, or issue a permit. A planned slot is
 different from an actual dispatch. Native client instructions drive that dispatch
 and aren’t a technical enforcement boundary. Exercise the project’s normal
 entry point with actual reviewers and retain the results before declaring it ready.
+
+## Senior Concierge local continuation pilot
+
+The project-local Codex hooks invoke `workflow/review_stop_hook.py` from the
+trusted checkout and read an external task file. The Stop hook prompts the project
+session to continue once when an enrolled revision still needs review dispatch.
+The hook asks for a handoff and creates no reviewer or implementation authority.
+It applies only at the enrolled workspace root and branch and in the chat the
+owner selects with `Continue F-ASSIST-002-REQUEST`. This selects a chat for the
+already authorised review work. Related revisions whose full cumulative diff
+stays within the enrolled design paths require their own handoff. Record specific
+infrastructure or authority failures after probing the approved reviewer route.
+
+Keep the local hook definition out of the tracked product snapshot. Open Codex
+at the enrolled project root, trust that project, then review both definitions
+in `/hooks`. A chat rooted in the parent folder does not load the project's hooks.
+Set `enabled` to `false` in the external task file to pause continuation. A user
+instruction to stop or pause takes priority over continuation. To change chats,
+the owner disables continuation, archives the sibling `*.session.json` binding
+without moving the task record, then re-enables continuation and selects a
+replacement session. The hook can nudge again on a later turn while a handoff
+remains pending.
+
+For the current revision, reconcile every required slot in the private status
+record. Use `dispatched`, `findings_returned`, `qualified_reviews_ready`, or
+`route_blocked` in `submitted_revisions` with `all_assignments_reconciled: true`
+and an `evidence` reference to that record. A slot needs actual dispatch or a
+specific reason the approved route could not be used. A plan or a partially
+dispatched set stays pending. A reconciled entry suppresses further nudges for
+that revision. The regular orchestrator still owns findings, re-review, credential
+verification, and the build packet.
