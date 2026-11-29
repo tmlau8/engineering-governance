@@ -83,11 +83,20 @@ separately. Record actual dispatch and revision-bound results as evidence.
    refuses to overwrite a differing copy or receipt.
 
 2. Identify the approved external planner/adapter, project reviewer roster,
-   and private task evidence location in project-owned configuration or instructions.
-   The operator configures private paths in Git local config for the registered
-   Git identity and common directory. Record the owner's approved scope with the
-   task evidence. Assign one active dispatcher per task until concurrent
-   dispatch is separately tested.
+   and private task evidence location. For the registered Git identity and
+   common directory, the operator sets these repository-local Git keys:
+
+   - `governance.checkout`: the approved external governance checkout for the planner.
+   - `governance.project-adapter`: the path to the approved external adapter.
+   - `governance.review-evidence-dir`: the private external task-record directory.
+
+   Read them with `git -C /path/to/repository config --local --get KEY`. Resolve
+   the repository separately from the chat's starting directory and confirm its
+   registered identity and common directory. For a separately cloned repository,
+   register its Git identity and configure its locators before use. An absent
+   locator is an onboarding blocker. Record the owner's approved scope with the
+   task evidence. Assign one active dispatcher per task until concurrent dispatch
+   is separately tested.
 3. Validate with the project's normal entry points. In one session, revise the
    specification after findings and verify dispatch for the new revision. In a
    fresh session, resolve the same repository and task, resume the required work
