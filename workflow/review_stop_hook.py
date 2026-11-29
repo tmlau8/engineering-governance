@@ -53,9 +53,12 @@ def enrolled_session(path, session, enrol):
         return False
 
 
-def continuation(event, state_file):
+def continuation(event, state_file, fixed_session=None):
     kind = event.get("hook_event_name")
     if kind not in {"Stop", "UserPromptSubmit"} or (kind == "Stop" and event.get("stop_hook_active") is not False):
+        return {}
+    session = event.get("session_id", "")
+    if fixed_session is not None and session != fixed_session:
         return {}
     directory = state_file.parent.stat()
     if directory.st_uid != os.getuid() or stat.S_IMODE(directory.st_mode) != 0o700:
@@ -64,11 +67,19 @@ def continuation(event, state_file):
     if task.get("enabled") is not True:
         return {}
     root = Path(task["workspace"]).resolve()
-    if Path(event["cwd"]).resolve() != root:
+    chat = task.get("existing_chat")
+    if fixed_session is not None:
+        if not isinstance(chat, dict) or chat.get("session_id") != fixed_session:
+            return {}
+        expected_cwd = Path(chat["cwd"]).resolve()
+    elif chat is None:
+        expected_cwd = root
+    else:
+        return {}
+    if Path(event["cwd"]).resolve() != expected_cwd:
         return {}
     task_id = task["task"]
     start = task["enrolled_revision"]
-    session = event.get("session_id", "")
     if not TASK.fullmatch(task_id) or not SHA.fullmatch(start) or not SESSION.fullmatch(session):
         return {}
     if not isinstance(task["decision_reference"], str) or not task["decision_reference"].strip():
@@ -91,7 +102,7 @@ def continuation(event, state_file):
         return {}
     prompt = event.get("prompt", "")
     enrol = kind == "UserPromptSubmit" and isinstance(prompt, str) and prompt.strip() == f"Continue {task_id}"
-    if not enrolled_session(state_file.with_suffix(".session.json"), session, enrol):
+    if fixed_session is None and not enrolled_session(state_file.with_suffix(".session.json"), session, enrol):
         return {}
     recorded = task["submitted_revisions"].get(head)
     if (isinstance(recorded, dict) and recorded.get("all_assignments_reconciled") is True
@@ -101,7 +112,7 @@ def continuation(event, state_file):
         return {}
     reason = (
         f"Continue the existing {task_id} review handoff for revision {head}. "
-        "Respect any user instruction to pause or stop. Otherwise read the private handoff "
+        "Respect any user instruction to pause, stop, or report status only. Otherwise read the private handoff "
         "record and project review instructions. Confirm the saved go-ahead covers this scope, "
         "dispatch required revision-bound re-reviews through the project roster, and record actual "
         "dispatch or a specific attempted-route blocker before ending this turn. Reuse "
@@ -110,17 +121,25 @@ def continuation(event, state_file):
         f"The owner-side continuation status file is {state_file}."
     )
     if kind == "UserPromptSubmit":
-        if not enrol:
+        if fixed_session is None and not enrol:
             return {}
         return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": reason}}
     return {"decision": "block", "reason": reason}
 
 
 def main():
+    fixed_session = sys.argv[2] if len(sys.argv) == 3 else None
     try:
-        if len(sys.argv) != 2:
-            raise ValueError("Expected one private continuation status path")
-        result = continuation(bounded_json(sys.stdin.buffer), Path(sys.argv[1]))
+        if len(sys.argv) not in {2, 3} or (fixed_session is not None and not SESSION.fullmatch(fixed_session)):
+            raise ValueError("Expected a private continuation status path and optional exact session ID")
+        try:
+            event = bounded_json(sys.stdin.buffer)
+        except (ValueError, OSError):
+            if fixed_session is not None:
+                print('{}')
+                return
+            raise
+        result = continuation(event, Path(sys.argv[1]), fixed_session)
     except (AttributeError, KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError):
         result = {"systemMessage": "The review continuation hook could not read its task state. Check the review handoff before claiming readiness."}
     print(json.dumps(result))

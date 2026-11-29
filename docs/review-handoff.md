@@ -47,25 +47,40 @@ entry point with actual reviewers and retain the results before declaring it rea
 
 ## Senior Concierge local continuation pilot
 
-The project-local Codex hooks invoke `workflow/review_stop_hook.py` from the
-trusted checkout and read an external task file. The Stop hook prompts the project
-session to continue once when an enrolled revision still needs review dispatch.
+The Codex hooks invoke `workflow/review_stop_hook.py` and read an external task
+file. Install the helper and its Git reader from one reviewed immutable
+governance commit outside the product checkout. Record that commit and both
+file hashes in the local adoption record, separately from the policy bundle pin.
+The Stop hook prompts the selected session to continue once when an enrolled
+revision still needs review dispatch.
 The hook asks for a handoff and creates no reviewer or implementation authority.
-It applies only at the enrolled workspace root and branch and in the chat the
-owner selects with `Continue F-ASSIST-002-REQUEST`. This selects a chat for the
-already authorised review work. Related revisions whose full cumulative diff
-stays within the enrolled design paths require their own handoff. Record specific
-infrastructure or authority failures after probing the approved reviewer route.
+The repository, branch and related revision are checked independently of the
+chat's directory. Related revisions whose full cumulative diff stays within the
+enrolled design paths require their own handoff.
 
-Keep the local hook definition out of the tracked product snapshot. Open Codex
-at the enrolled project root, trust that project, then review both definitions
-in `/hooks`. A chat rooted in the parent folder does not load the project's hooks.
+Choose the installation from the chat that will actually run the pilot:
+
+- For an existing chat rooted outside the repository, use Codex's user hook
+  source and pass the exact existing session ID as the helper's third argument
+  (after the script and private state path). Record the same ID and the observed
+  session directory under `existing_chat` in the private task file. This route
+  checks the ID before reading task state, and also checks the observed session
+  directory. It uses the enrolled repo for Git checks. Future turns in that chat
+  recover the recorded go-ahead without a selection phrase. Review both exact
+  hook commands in Codex before letting them run.
+- For a new project-rooted chat, use project-local hooks and omit the fixed
+  session argument and `existing_chat` data. Trust the project and hooks. The
+  owner selects a chat with `Continue F-ASSIST-002-REQUEST`, which does not grant
+  new authority. Keep the hook definition out of the tracked product snapshot.
+
 Set `enabled` to `false` in the external task file to pause continuation. A user
 instruction to stop or pause takes priority over continuation. To change chats,
-the owner disables continuation, archives the sibling `*.session.json` binding
-without moving the task record, then re-enables continuation and selects a
-replacement session. The hook can nudge again on a later turn while a handoff
-remains pending.
+the owner disables continuation and preserves the task record and previous
+registration. For project-local mode, archive the sibling `*.session.json` and
+select the replacement session. For a fixed session, update the private mapping
+and hook arguments to the exact replacement session and review the new hook
+definitions. The hook can nudge again on a later turn while a handoff remains
+pending.
 
 For the current revision, reconcile every required slot in the private status
 record. Use `dispatched`, `findings_returned`, `qualified_reviews_ready`, or

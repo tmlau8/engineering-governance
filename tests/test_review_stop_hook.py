@@ -35,11 +35,11 @@ class ReviewContinuationTests(unittest.TestCase):
                 state_path.write_text(json.dumps(state))
                 state_path.chmod(0o600)
 
-            def send(**changes):
+            def send(*args, **changes):
                 event = {'hook_event_name': 'Stop', 'cwd': str(workspace),
                          'session_id': FIRST, 'stop_hook_active': False, **changes}
                 output = subprocess.check_output(
-                    [sys.executable, '-I', '-B', str(ROOT / 'workflow/review_stop_hook.py'), str(state_path)],
+                    [sys.executable, '-I', '-B', str(ROOT / 'workflow/review_stop_hook.py'), str(state_path), *args],
                     text=True, input=json.dumps(event), timeout=10)
                 return json.loads(output)
 
@@ -60,12 +60,25 @@ class ReviewContinuationTests(unittest.TestCase):
             design.write_text('revised design\n')
             git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qam', 'Revise design')
             self.assertIn(git('rev-parse', 'HEAD'), send()['reason'])
+            self.assertEqual(send(FIRST, cwd=str(base)), {})
+            existing_binding = state_path.with_suffix('.session.json').read_bytes()
+            state['existing_chat'] = {'session_id': FIRST, 'cwd': str(base)}
+            save()
+            self.assertEqual(send(), {})
+            self.assertEqual(send(FIRST), {})
+            self.assertIn(git('rev-parse', 'HEAD'), send(FIRST, cwd=str(base))['reason'])
+            self.assertIn('hookSpecificOutput', send(FIRST, cwd=str(base), hook_event_name='UserPromptSubmit', prompt='Go ahead'))
+            self.assertEqual(state_path.with_suffix('.session.json').read_bytes(), existing_binding)
+            self.assertEqual(send(FIRST, cwd=str(base), session_id=SECOND), {})
+            self.assertEqual(send(FIRST, cwd=str(base), session_id=SECOND, prompt='x' * 66000), {})
+            self.assertEqual(send(SECOND, cwd=str(base), session_id=SECOND), {})
             design.rename(workspace / 'other.md')
             git('add', '-A')
             git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Out of scope')
-            self.assertEqual(send(), {})
+            self.assertEqual(send(FIRST, cwd=str(base)), {})
             state_path.write_text('[]')
-            self.assertIn('systemMessage', send())
+            self.assertEqual(send(FIRST, cwd=str(base), session_id=SECOND), {})
+            self.assertIn('systemMessage', send(FIRST, cwd=str(base)))
 
 
 if __name__ == '__main__':
