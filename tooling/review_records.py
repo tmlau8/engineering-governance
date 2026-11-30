@@ -73,11 +73,27 @@ def load_requirements():
     return value
 
 
-def validate_set(bundle, subject, requirements=None):
+def specialist_names(names):
+    if not isinstance(names, (tuple, list)) or any(not isinstance(name, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', name) for name in names):
+        raise ValueError('INVALID_REQUIRED_SPECIALIST')
+    return sorted(set(names))
+
+
+def scope_digest(stage, repository, task, head, base, paths, triggers, spec_sha256=None, specialists=()):
+    """Bind review to material that can change even when trigger names do not."""
+    subject = {'stage': stage, 'repository': repository, 'task': task, 'head': head,
+               'base': base, 'paths': sorted(set(paths)), 'triggers': sorted(set(triggers)),
+               'spec_sha256': spec_sha256, 'specialists': specialist_names(specialists)}
+    return hashlib.sha256(json.dumps(subject, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def validate_set(bundle, subject, requirements=None, *, review_mode="independent_authority"):
     """subject is supplied by the trusted caller, never inferred from candidate records."""
     check = validator()
     required = {"repository", "change_id", "policy_version", "head_sha", "base_sha", "trigger_ids", "builder_id", "builder_session_id"}
-    if not isinstance(subject, dict) or not required <= set(subject) or set(subject) - required - {"account_sha256"}:
+    if review_mode not in ('independent_authority', 'solo_agent'):
+        raise ValueError('UNSUPPORTED_REVIEW_MODE')
+    if not isinstance(subject, dict) or not required <= set(subject) or set(subject) - required - {"account_sha256", "review_scope_sha256", "required_specialists"}:
         raise ValueError("INVALID_EXTERNAL_SUBJECT")
     if not SHA.fullmatch(subject.get("head_sha", "")) or not SHA.fullmatch(subject.get("base_sha", "")):
         raise ValueError("INVALID_EXTERNAL_REVISION")
@@ -90,6 +106,13 @@ def validate_set(bundle, subject, requirements=None):
     triggers = subject["trigger_ids"]
     if not isinstance(triggers, list) or len(triggers) != len(set(triggers)) or any(t not in known for t in triggers):
         raise ValueError("INVALID_EXTERNAL_TRIGGERS")
+    solo = review_mode == 'solo_agent'
+    scope = subject.get('review_scope_sha256')
+    specialists = specialist_names(subject.get('required_specialists', []))
+    if specialists and not triggers:
+        raise ValueError('SPECIALIST_REQUIRES_REVIEW_TRIGGER')
+    if solo and (not isinstance(scope, str) or not re.fullmatch(r'[0-9a-f]{64}', scope)):
+        raise ValueError('EXACT_REVIEW_SCOPE_REQUIRED')
     material, size = {}, 0
     for reference, value in encoded.items():
         if not isinstance(reference, str) or len(reference) > 512 or not isinstance(value, str) or len(value) > MAX_BYTES * 2:
@@ -112,6 +135,8 @@ def validate_set(bundle, subject, requirements=None):
         entries[rid] = record
         if any(record[k] != subject[k] for k in ("repository", "change_id", "policy_version")) or record["reviewed_revision"]["head_sha"] != subject["head_sha"] or record["reviewed_revision"].get("base_sha") != subject["base_sha"]:
             errors.append("SUBJECT_MISMATCH")
+        if solo and record.get('review_scope_sha256') != scope:
+            errors.append('REVIEW_SCOPE_MISMATCH')
         if any(t not in known for t in record.get("trigger_ids", [])):
             errors.append("UNKNOWN_TRIGGER")
         rule_ids = {r["id"] for r in read(ROOT / "policy/requirements.json")["rules"]}
@@ -133,7 +158,8 @@ def validate_set(bundle, subject, requirements=None):
         basis = independence["basis"]
         if basis == "none" or independence["builder_conclusions_as_premises"]:
             errors.append("INDEPENDENCE_NOT_DECLARED")
-        if independence["credential_separation"] != "separate":
+        if independence["credential_separation"] != "separate" and not (
+                solo and reviewer['kind'] == 'agent' and independence['credential_separation'] == 'shared_model_access'):
             errors.append("CREDENTIAL_SEPARATION_NOT_ESTABLISHED")
         if reviewer["kind"] == "agent":
             if basis not in ("separate_agent_session", "different_model_family"):
@@ -182,11 +208,18 @@ def validate_set(bundle, subject, requirements=None):
             seen.add(cursor); cursor = children[cursor]
     rejected_ids = {r.get("record_id") for r in rejected}
     accepted = [r for rid, r in entries.items() if rid not in replaced and rid not in rejected_ids]
+    if solo:
+        sessions = [r['reviewer']['session_id'] for r in accepted if r['reviewer']['kind']=='agent']
+        if len(sessions) != len(set(sessions)):
+            fatal.append('ACTIVE_REVIEW_SESSION_REUSED')
     trusted = load_requirements()
     requirements = trusted if requirements is None else requirements
     if requirements != trusted:
         raise ValueError("UNTRUSTED_REVIEW_REQUIREMENTS")
     missing = []
+    for name in specialists:
+        if not any(r['review_type']=='specialist' and r.get('specialist')==name for r in accepted):
+            missing.append('MISSING_NAMED_SPECIALIST_'+name)
     if triggers:
         for role, minimum in requirements["all_triggered"].items():
             if sum(r["review_type"] == role for r in accepted) < minimum: missing.append("MISSING_" + role.upper())
@@ -194,15 +227,27 @@ def validate_set(bundle, subject, requirements=None):
             if sum(r["review_type"] == "specialist" and trigger in r.get("trigger_ids", []) for r in accepted) < requirements['per_detected_trigger']['specialist']: missing.append("MISSING_SPECIALIST_" + trigger)
     active_rejections = [r for r in rejected if r.get("record_id") not in replaced]
     return {"result": "failed" if fatal or missing or active_rejections else "metadata_conforming", "accepted_record_ids": [r["record_id"] for r in accepted], "superseded_record_ids": sorted(replaced), "rejected": rejected,
-        "errors": sorted(set(fatal + missing)), "assurance": "declared_record_metadata_and_supplied_byte_integrity_only",
+        "errors": sorted(set(fatal + missing)), "assurance": "declared_record_metadata_and_supplied_byte_integrity_only", "review_mode": review_mode,
         "gaps": ["review_origin_not_authenticated", "credential_separation_declared_not_verified", "review_quality_and_independence_not_certified"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True); parser.add_argument("--subject", required=True)
+    parser.add_argument('--project'); parser.add_argument('--registry', type=Path)
     args = parser.parse_args()
-    try: result = validate_set(read(args.bundle), read(args.subject))
+    try:
+        subject = read(args.subject)
+        mode = 'independent_authority'
+        if args.project:
+            from check_gate import verify_action_adapter
+            from load_policy import load_policy
+            policy = load_policy(project_path=args.project)
+            verify_action_adapter(policy,args.project,args.registry)
+            if policy['pilot_repository'] != subject['repository']:
+                raise ValueError('REVIEW_REPOSITORY_MISMATCH')
+            mode = policy['review_mode']
+        result = validate_set(read(args.bundle), subject, review_mode=mode)
     except Exception: result = {"result": "failed", "errors": ["REVIEW_VALIDATION_UNAVAILABLE_OR_INVALID"]}
     print(json.dumps(result, indent=2)); return 0 if result["result"] == "metadata_conforming" else 1
 

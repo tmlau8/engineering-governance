@@ -25,6 +25,11 @@
     "authenticity"
   ],
   "properties": {
+    "review_scope_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Trusted scope digest supplied with the assignment, required for solo mode."
+    },
     "schema_version": {
       "const": 1
     },
@@ -148,10 +153,11 @@
         "credential_separation": {
           "enum": [
             "separate",
+            "shared_model_access",
             "shared",
             "unknown"
           ],
-          "description": "Declared state, not proof; shared/unknown cannot count toward independent clearance."
+          "description": "Declared state. shared_model_access means only model-service access is shared, accepted for separately dispatched agents in approved solo mode. Shared or unknown owner authority cannot clear."
         }
       }
     },

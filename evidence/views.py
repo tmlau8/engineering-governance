@@ -118,6 +118,7 @@ def workspaces(store,repo):
         if failure:issues.append('Latest inventory rejected: '+failure.get('Error code','unknown'))
         result.append({'Repository':r['repository'],'Workspace':r['workspace'],'Branch':r['branch'],
             'Effective approved policy':'unknown_latest_inventory_failed' if failure else r['effective_policy_version'],
+            'Review mode':'unknown_latest_inventory_failed' if failure else r.get('review_mode','not recorded'),
             'Last-known policy':r['effective_policy_version'],
             'Local files':'unknown_latest_inventory_failed' if failure else r['local_status'],
             'Last-known local files':r['local_status'],
@@ -220,6 +221,7 @@ def execution(store,repo):
              'Required action':('Review adoption; then prepare a clean, reviewed task.' if r['last_decision']=='PROJECT_ADOPTION_PENDING_OWNER_DECISION' else 'Preserve and reconcile existing changes before requesting a task.' if r['last_decision']=='SOURCE_NOT_CLEAN' else actions.get(r['state'],'Inspect the decision and resolve its blocker.')), 'Gate state':r['state'],
              'Last decision':r['last_decision'],'Profile':r['profile'],'Risk':r['risk'],
              'Reviewed revision':r['head_sha'],'Review records':', '.join(r['review_record_ids']),
+             'Review mode':r.get('review_mode','not recorded'),
              'Review assurance':r['review_assurance'],'Identity assurance':r['authority'],
              'Enforcement scope':r['scope'],'Merge/release':r['merge_release'],
              'Launch expiry (Unix)':r['expires_at'],'Wall timeout seconds':r['timeout_seconds'],

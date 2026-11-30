@@ -5,7 +5,7 @@ from load_policy import ROOT
 
 
 def subject(head="a"*40, base="b"*40, triggers=None):
-    return {"repository":"tmlau8/my-ea", "change_id":"FIX-EXAMPLE", "policy_version":"1.1.0-rc.1", "head_sha":head, "base_sha":base, "trigger_ids":["assurance"] if triggers is None else triggers, "builder_id":"builder-agent-1", "builder_session_id":"synthetic-builder-session"}
+    return {"repository":"tmlau8/my-ea", "change_id":"FIX-EXAMPLE", "policy_version":"1.1.0-rc.2", "head_sha":head, "base_sha":base, "trigger_ids":["assurance"] if triggers is None else triggers, "builder_id":"builder-agent-1", "builder_session_id":"synthetic-builder-session"}
 
 
 def bundle(expected=None):

@@ -21,8 +21,8 @@ import tempfile
 import time
 import uuid
 from guard_runtime import DISABLED_FEATURES, toml
-from repository_policy import git, identity, remote_repository, object_bytes, tree
-from review_records import read, loads, validate_set
+from repository_policy import git, identity, remote_repository, object_bytes, tree, verify_solo_adapter
+from review_records import read, loads, validate_set, scope_digest, specialist_names
 from load_policy import load_policy, ROOT
 from check_gate import matches
 
@@ -132,7 +132,7 @@ def event(db, task, decision):
     db.execute('INSERT INTO events(task,at,decision) VALUES(?,?,?)',(task,time.time(),decision))
 
 
-def prepare(runtime, workspace, adapter, spec, bundle, task, profile, builder, session, base_sha, writable, model, provider, expires=3600, timeout=900, default_branch="main", phase='initial_work', round_number=1, findings=()):
+def prepare(runtime, workspace, adapter, spec, bundle, task, profile, builder, session, base_sha, writable, model, provider, expires=3600, timeout=900, default_branch="main", phase='initial_work', round_number=1, findings=(), registry_path=None, additional_triggers=(), specialists=()):
     if Path(adapter).resolve().is_relative_to(Path(workspace).resolve()):raise ValueError('TRUSTED_EXTERNAL_ADAPTER_REQUIRED')
     if provider!='openai':raise ValueError('UNSUPPORTED_PROVIDER')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',task) or profile not in ('fix','enhancement','feature'):raise ValueError('INVALID_TASK')
@@ -156,19 +156,35 @@ def prepare(runtime, workspace, adapter, spec, bundle, task, profile, builder, s
     for name in writable:
         p=safe_path(root,name)
         if p.exists() and (not p.is_file() or name not in snapshot['files']):raise ValueError('EXISTING_TRACKED_FILE_SCOPE_REQUIRED')
+    adapter_raw=bytes_of(adapter)
     config=load_policy(project_path=adapter)
+    if config['project_adapter_sha256']!=hashlib.sha256(adapter_raw).hexdigest():raise ValueError('ADAPTER_CHANGED')
     if config['pilot_repository'].lower()!=remote_repository(root):raise ValueError('ADAPTER_REPOSITORY_MISMATCH')
-    triggers=sorted(t['id'] for t in config['triggers'] if any(matches(p,pat) for p in writable for pat in t['paths']))
+    known={t['id'] for t in config['triggers']}
+    if not set(additional_triggers)<=known:raise ValueError('UNKNOWN_ADDITIONAL_REVIEW_TRIGGER')
+    triggers=sorted(set(additional_triggers)|{t['id'] for t in config['triggers'] if any(matches(p,pat) for p in writable for pat in t['paths'])})
     subject={'repository':config['pilot_repository'],'change_id':task,'policy_version':config['version'],
              'head_sha':snapshot['head'],'base_sha':base_sha,'trigger_ids':triggers,'builder_id':builder,'builder_session_id':session}
-    review_raw=bytes_of(bundle);review=loads(review_raw);result=validate_set(review,subject)
+    mode=config['review_mode'];adoption_pin=None
+    if mode=='solo_agent':
+        registry_path=Path(registry_path or ROOT/'.runtime/repositories.json').resolve()
+        adoption_pin=verify_solo_adapter(registry_path,subject['repository'],adapter_raw,config['version'],root)
+        expected_base=git(root,'merge-base',snapshot['head'],'refs/heads/'+default_branch).decode().strip()
+        if base_sha!=expected_base:raise ValueError('REVIEW_BASE_CHANGED')
+        subject['required_specialists']=specialist_names(specialists)
+        subject['review_scope_sha256']=scope_digest('guarded_design',subject['repository'],task,snapshot['head'],base_sha,writable,triggers,snapshot['files'][str(spec.relative_to(root))],specialists)
+    elif specialists:
+        raise ValueError('NAMED_SPECIALISTS_REQUIRE_SOLO_MODE')
+    review_raw=bytes_of(bundle);review=loads(review_raw);result=validate_set(review,subject,review_mode=mode)
     if result['result']!='metadata_conforming':raise ValueError('REQUIRED_REVIEW_METADATA_MISSING_OR_INVALID')
     packet={'id':str(uuid.uuid4()),'task':task,'repository':subject['repository'],'profile':profile,
             'phase':phase,'round':round_number,'findings':list(findings),'risk':'high' if triggers else 'low','triggers':triggers,'source':snapshot,'spec':str(spec.relative_to(root)),
-            'review_subject':subject,'adapter_path':str(Path(adapter).resolve()),'adapter_sha256':hashlib.sha256(bytes_of(adapter)).hexdigest(),'client_receipt_sha256':hashlib.sha256(bytes_of(runtime/'client-capability.json')).hexdigest(),'spec_sha256':hashlib.sha256(bytes_of(spec)).hexdigest(),'reviews_sha256':hashlib.sha256(review_raw).hexdigest(),'review_bundle_path':str(Path(bundle).resolve()),
-            'review_record_ids':result['accepted_record_ids'],'review_assurance':result['assurance'],
+            'review_subject':subject,'adapter_path':str(Path(adapter).resolve()),'adapter_sha256':config['project_adapter_sha256'],'client_receipt_sha256':hashlib.sha256(bytes_of(runtime/'client-capability.json')).hexdigest(),'spec_sha256':hashlib.sha256(bytes_of(spec)).hexdigest(),'reviews_sha256':hashlib.sha256(review_raw).hexdigest(),'review_bundle_path':str(Path(bundle).resolve()),
+            'review_record_ids':result['accepted_record_ids'],'review_assurance':result['assurance'], 'review_mode':mode,
             'writable':writable,'new_files':[name for name in writable if name not in snapshot['files']],'model':model,'provider':provider,'expires_at':time.time()+expires,'timeout_seconds':timeout,
             'controller_sha256':code_digest(),'contract':CONTRACT,'created_at':time.time()}
+    if adoption_pin:
+        packet['review_adoption_pin']=adoption_pin;packet['review_registry_path']=str(registry_path)
     db=database(runtime)
     try:
         with db:
@@ -205,6 +221,10 @@ def claim(runtime, task):
         if time.time()>=p['expires_at']:raise ValueError('EXPIRED_TASK')
         if p['controller_sha256']!=code_digest():raise ValueError('CONTROLLER_CHANGED')
         if hashlib.sha256(bytes_of(p['adapter_path'])).hexdigest()!=p['adapter_sha256']:raise ValueError('ADAPTER_CHANGED')
+        if p.get('review_mode')=='solo_agent':
+            pin=verify_solo_adapter(p['review_registry_path'],p['repository'],bytes_of(p['adapter_path']),p['review_subject']['policy_version'],p['source']['root'])
+            if pin!=p['review_adoption_pin']:raise ValueError('SOLO_ADOPTION_CHANGED')
+            if git(p['source']['root'],'merge-base',p['source']['head'],'refs/heads/'+p['source']['default_branch']).decode().strip()!=p['review_subject']['base_sha']:raise ValueError('REVIEW_BASE_CHANGED')
         if hashlib.sha256(bytes_of(p['review_bundle_path'])).hexdigest()!=p['reviews_sha256']:raise ValueError('REVIEW_ARTIFACT_CHANGED')
         if source(p['source']['root'],p['source'].get('default_branch','main'))!=p['source']:raise ValueError('SOURCE_OR_SCOPE_CHANGED')
         return p
@@ -335,7 +355,8 @@ def observations(runtime):
                            'state':state,'head_sha':p['source']['head'],'review_record_ids':p['review_record_ids'],
                            'expires_at':p['expires_at'],'timeout_seconds':p['timeout_seconds'],
                            'authority':'operator_decision_not_authenticated_human','scope':'launched_cli_only',
-                           'merge_release':'manual_human_control','review_assurance':p['review_assurance']})
+                           'merge_release':'manual_human_control','review_assurance':p['review_assurance'],
+                           'review_mode':p.get('review_mode','not_recorded')})
         return result
     finally:db.close()
 
@@ -360,13 +381,15 @@ def main():
     q=sub.add_parser('prepare')
     for field in ['workspace','adapter','spec','bundle','task','profile','builder','session','base-sha','model','provider','default-branch']:q.add_argument('--'+field,required=True)
     q.add_argument('--phase',choices=['initial_work','remediation'],default='initial_work');q.add_argument('--round',type=int,default=1);q.add_argument('--finding',action='append',default=[]);q.add_argument('--write',action='append',required=True);q.add_argument('--expires',type=int,default=3600);q.add_argument('--timeout',type=int,default=900)
+    q.add_argument('--registry',type=Path);q.add_argument('--additional-trigger',action='append',default=[])
+    q.add_argument('--specialist',action='append',default=[])
     q=sub.add_parser('inspect');q.add_argument('id')
     q=sub.add_parser('approve');q.add_argument('id');q.add_argument('--confirm',required=True)
     q=sub.add_parser('run');q.add_argument('id');q.add_argument('--codex',default=shutil.which('codex'))
     sub.add_parser('list');a=parser.parse_args()
     try:
         if a.action=='prepare':
-            p=prepare(a.runtime,a.workspace,a.adapter,a.spec,a.bundle,a.task,a.profile,a.builder,a.session,a.base_sha,a.write,a.model,a.provider,a.expires,a.timeout,a.default_branch,a.phase,a.round,a.finding)
+            p=prepare(a.runtime,a.workspace,a.adapter,a.spec,a.bundle,a.task,a.profile,a.builder,a.session,a.base_sha,a.write,a.model,a.provider,a.expires,a.timeout,a.default_branch,a.phase,a.round,a.finding,a.registry,a.additional_trigger,a.specialist)
             result={'id':p['id'],'state':'prepared','confirmation':digest(p),'implementation_started':False}
         elif a.action=='inspect':
             db=database(a.runtime)

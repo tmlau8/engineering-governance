@@ -7,7 +7,7 @@ import os
 import re
 import urllib.request
 from pathlib import Path
-from check_gate import evaluate
+from check_gate import evaluate, verify_action_adapter
 from load_policy import load_policy
 from review_records import loads, read
 
@@ -98,6 +98,8 @@ def main():
     p.add_argument("--stage", default="before_merge", choices=["before_delegation", "before_merge"])
     p.add_argument("--report")
     p.add_argument("--project", required=True)
+    p.add_argument("--registry", type=Path, help="Owner-approved adopter registry; required for solo mode")
+    p.add_argument('--review-plan', help='Trusted local implemented-revision review plan, required for solo merge evaluation')
     p.add_argument("--review-bundle", help="Explicit operator-supplied bounded local review bundle; never read from a PR path")
     p.add_argument("--builder-id", help="Externally supplied logical builder identity, not inferred from review records")
     p.add_argument("--builder-session-id", help="Externally supplied builder session")
@@ -106,12 +108,17 @@ def main():
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo) or args.pr <= 0:
             raise ValueError("Invalid repository/PR")
         policy = load_policy(project_path=args.project)
+        pin = verify_action_adapter(policy, args.project, args.registry)
         if args.repo != policy["pilot_repository"]:
             raise ValueError("Repository differs from the selected pilot")
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if not token:
             raise ValueError("GitHub credential with read access required in GH_TOKEN; actual authority may be broader")
         change, paths, facts = collect(GitHub(token), args.repo, args.pr, policy)
+        if pin and verify_action_adapter(policy, args.project, args.registry) != pin:
+            raise ValueError('SOLO_ADOPTION_CHANGED')
+        if args.review_plan:
+            facts['review_plan'] = read(args.review_plan)
         if args.review_bundle:
             if not args.builder_id or not args.builder_session_id:
                 raise ValueError("Review bundle requires external builder identity/session")

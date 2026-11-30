@@ -7,6 +7,7 @@ Semantic impact, supplied evidence and classification are not certified by parsi
 import argparse
 import fnmatch
 import json
+import hashlib
 from pathlib import Path, PurePosixPath
 from load_policy import load_policy, ROOT
 
@@ -38,6 +39,7 @@ def evaluate(policy, change, paths, stage, facts=None):
         raise ValueError("Unknown gate")
     if not isinstance(change, dict) or not isinstance(facts, dict):
         raise ValueError("Change and facts must be objects")
+    mode = policy.get('review_mode', 'independent_authority')
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
         raise ValueError("Complete nonempty changed-path list required")
     for p in paths:
@@ -51,6 +53,21 @@ def evaluate(policy, change, paths, stage, facts=None):
     known = {r["id"] for r in policy["triggers"]}
     if not isinstance(additional, list) or any(x not in known for x in additional):
         raise ValueError("Unknown additional trigger; cannot silently classify low")
+    from review_records import SHA, specialist_names
+    specialists = specialist_names(change.get('required_specialists', []))
+    if mode == 'solo_agent' and stage in ('before_merge', 'before_release'):
+        trusted = facts.get('review_plan')
+        required_keys = {'repository', 'change_id', 'head_sha', 'base_sha', 'additional_triggers', 'required_specialists'}
+        if (not isinstance(trusted, dict) or set(trusted) != required_keys or
+                any(not isinstance(trusted[k], str) or not SHA.fullmatch(trusted[k]) for k in ('head_sha', 'base_sha')) or
+                any(trusted[k] != v for k, v in (('repository', policy['pilot_repository']), ('change_id', change.get('id')),
+                                                ('head_sha', facts.get('head_sha')), ('base_sha', facts.get('base_sha'))))):
+            errors.append('Missing or stale operator-supplied review plan for the implemented revision')
+        else:
+            if not isinstance(trusted['additional_triggers'], list) or any(t not in known for t in trusted['additional_triggers']):
+                raise ValueError('Unknown operator-supplied trigger')
+            additional = sorted(set(additional) | set(trusted['additional_triggers']))
+            specialists = sorted(set(specialists) | set(specialist_names(trusted['required_specialists'])))
     detections.extend({"trigger": x, "source": "declared_raise_only"} for x in additional)
     # A caller-supplied risk value never overrides derived triggers.
     risk = "high" if detections else "low"
@@ -58,7 +75,10 @@ def evaluate(policy, change, paths, stage, facts=None):
     row = next((r for r in policy["decisions"] if r["profile"] == profile and r["risk"] == risk), None)
     if row is None:
         raise ValueError("Unknown profile")
-    if profile not in policy["enabled_profiles"]:
+    if specialists and (mode != 'solo_agent' or not detections):
+        errors.append('Named specialists require solo mode and a declared or detected review trigger')
+    enabled = policy['solo_enabled_profiles'] if mode == 'solo_agent' else policy['enabled_profiles']
+    if profile not in enabled:
         errors.append("Profile is defined but deferred from this bug-fix-only pilot")
     for key in ("id", "owner", "scope", "acceptance_criteria"):
         if not present(change.get(key)):
@@ -113,7 +133,13 @@ def evaluate(policy, change, paths, stage, facts=None):
         elif not present(evidence.get(requirement)):
             errors.append("Missing evidence: " + requirement)
     review_validation = {"result": "not_required_at_this_stage"}
+    review_scope_sha256 = None
     if detections and stage in ("before_merge", "before_release"):
+        from review_records import scope_digest
+        if mode == 'solo_agent':
+            review_scope_sha256 = scope_digest('implemented_diff', policy['pilot_repository'], change['id'],
+                                                revision, facts.get('base_sha'), paths,
+                                                [d['trigger'] for d in detections], specialists=specialists)
         if not isinstance(facts.get("review_bundle"), dict):
             errors.append("Required review-record transport/evidence unavailable")
             review_validation = {"result": "unavailable"}
@@ -124,13 +150,17 @@ def evaluate(policy, change, paths, stage, facts=None):
                     "base_sha": facts.get("base_sha"), "trigger_ids": sorted({d["trigger"] for d in detections}),
                     "builder_id": facts.get("builder_id"), "builder_session_id": facts.get("builder_session_id")}
                 if facts.get("account_sha256"): subject["account_sha256"] = facts["account_sha256"]
-                review_validation = validate_set(facts["review_bundle"], subject)
+                if review_scope_sha256:
+                    subject['review_scope_sha256'] = review_scope_sha256
+                    subject['required_specialists'] = specialists
+                review_validation = validate_set(facts["review_bundle"], subject, review_mode=mode)
                 if review_validation["result"] != "metadata_conforming": errors.append("Required review-record set is not metadata conforming")
             except Exception:
                 errors.append("Review-record validation unavailable or invalid")
                 review_validation = {"result": "failed"}
     return {
         "policy_version": policy["version"], "change": change.get("id"), "stage": stage,
+        "review_mode": mode, "review_scope_sha256": review_scope_sha256, "required_specialists": specialists,
         "profile": profile, "risk": risk, "specification": row["planning"],
         "triggers": detections, "head_sha": revision, "result": "failed" if errors else "metadata_conforming",
         "assurance": "metadata_only_not_semantic_clearance_or_enforcement", "acceptance_basis": acceptance, "review_validation": review_validation,
@@ -138,6 +168,18 @@ def evaluate(policy, change, paths, stage, facts=None):
         "control_status": "detected", "facts_source": facts.get("source", "supplied_unverified"),
         "limitation": "Presence checks do not certify semantic evidence or enforcement; required branch protection is separate."
     }
+
+
+def verify_action_adapter(policy, path, registry_path):
+    if policy['review_mode'] != 'solo_agent':
+        return
+    from repository_policy import verify_solo_adapter
+    if not registry_path:
+        raise ValueError('SOLO_ADOPTION_NOT_APPROVED')
+    raw = Path(path).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != policy['project_adapter_sha256']:
+        raise ValueError('ADAPTER_CHANGED')
+    return verify_solo_adapter(registry_path, policy['pilot_repository'], raw, policy['version'])
 
 
 def main():
@@ -149,10 +191,17 @@ def main():
     parser.add_argument("--facts")
     parser.add_argument("--stage", choices=STAGES, required=True)
     parser.add_argument("--report")
+    parser.add_argument("--registry", type=Path, help="Owner-approved adopter registry; required for solo mode")
     args = parser.parse_args()
     try:
         from review_records import read
-        result = evaluate(load_policy(args.policy, args.project), read(args.change), read(args.paths), args.stage, read(args.facts) if args.facts else {})
+        policy = load_policy(args.policy, args.project)
+        verify_action_adapter(policy, args.project, args.registry)
+        facts = read(args.facts) if args.facts else {}
+        if not isinstance(facts, dict):
+            raise ValueError('Facts must be an object')
+        result = evaluate(policy, read(args.change), read(args.paths), args.stage,
+                          dict(facts, source='operator_supplied_file'))
     except (ValueError, KeyError, TypeError, OSError) as error:
         result = {"result": "failed", "control_status": "detected", "errors": [str(error)]}
     rendered = json.dumps(result, indent=2) + "\n"

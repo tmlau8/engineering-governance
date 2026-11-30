@@ -1,4 +1,4 @@
-# Engineering policy 1.1.0-rc.1
+# Engineering policy 1.1.0-rc.2
 
 Unreleased candidate baseline. Applicable requirements become mandatory for adopters of this version; existing published pins are unchanged. Guidance/detected/enforced describes implemented assurance, not whether a rule is optional.
 
@@ -242,7 +242,7 @@ For My EA, preserve module/registry composition and architecture boundaries. Swi
 
 Applicability: `agent_workflow_baseline`.
 
-Run agents under identities distinct from the humans who hold acceptance, merge and release authority. An agent never uses a human's personal credential, session or signing key, and never holds a credential that can approve, accept, merge or release on a human's behalf. An approval, acceptance or comment made through an identity an agent can use is not human acceptance. Where only one account exists, record the acceptance as self-acceptance and report it as such; it is never independent review. A shared-account installation is an explicitly unmet identity control; recording self-acceptance does not make it compliant. Candidate adoption does not provision or prove separate identities.
+Run agents under identities distinct from the humans who hold acceptance, merge and release authority. An agent never uses a human's personal credential, session or signing key, and never holds a credential that can approve, accept, merge or release on a human's behalf. An approval, acceptance or comment made through an identity an agent can use is not human acceptance. Where only one account exists, record the acceptance as self-acceptance and report it as such; it is never independent review. A shared-account installation is an explicitly unmet identity control; recording self-acceptance does not make it compliant. Candidate adoption does not provision or prove separate identities. The approved solo agent mode permits model-service sign-in shared by builder and reviewers. It gives agents no authority to make or post owner decisions or access the owner's repository approval, merge, release or signing credentials.
 
 ## CODE-040 — Grant agents least-privilege, task-scoped, expiring credentials
 
@@ -302,7 +302,7 @@ Record every review required by CODE-021 to CODE-026 as a record that conforms t
 
 Applicability: `agent_workflow_baseline`.
 
-An agent reviewer needs a distinct bounded session and identity. Disclose shared context, tool/version/model (or explicit unavailability), model-family relationship and credential separation. Builder conclusions may be supplied as material to challenge, never as assumed premises; principal review explicitly receives the drafted account and binds its exact digest. Shared context alone is not proof of dependence or independence. Same-model reviewers are permitted with the risk of shared blind spots recorded. Shared or unknown credentials do not establish credential isolation; distinct logical IDs do not prove separate platform authority. A review record cannot self-certify its origin.
+An agent reviewer needs a distinct bounded session and identity. Disclose shared context, tool/version/model (or explicit unavailability), model-family relationship and credential separation. Builder conclusions may be supplied as material to challenge, never as assumed premises; principal review explicitly receives the drafted account and binds its exact digest. Shared context alone is not proof of dependence or independence. Same-model reviewers are permitted with the risk of shared blind spots recorded. Shared or unknown credentials do not establish credential isolation; distinct logical IDs do not prove separate platform authority. A review record cannot self-certify its origin. In approved solo agent mode, a reviewer dispatched in a distinct bounded agent session can count with credential_separation shared_model_access. This means only model-service access is shared and grants no access to human acceptance or privileged repository credentials. Record the actual dispatch and return, the exact review scope and provenance limits. The same required role counts and findings/re-review gates apply. A separate human or review-only account is not required in this mode.
 
 ## CODE-050 — Require a defined set of reviews for every triggered change
 

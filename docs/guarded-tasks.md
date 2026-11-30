@@ -1,5 +1,14 @@
 # Guarded task pilot
 
+For an adopted [solo project](solo-agent-review.md), use the approved adapter and
+registry. Guarded design reviews can come from agent sessions sharing model-service
+access. Inspect the returns before approving the exact permit in the owner terminal.
+
+Before claiming a new project's guarded route is ready, complete the
+[required onboarding acceptance](adoption.md#required-onboarding-acceptance),
+including its reviewer operating path, actual toolchain and dashboard checks.
+Controller installation alone does not complete project onboarding.
+
 This controller governs only the Codex CLI sessions it launches. Existing Desktop
 chats, owner GitHub actions and other tools remain outside it. Keep normal human
 merge and separate release decisions. No paid GitHub feature is needed for this
@@ -27,6 +36,16 @@ default branch in the request. Worktrees resolve through Git identity, not names
 root/common-dir/HEAD/index/working bytes and executable modes bind each task.
 
 ## Prepare, inspect and approve
+
+Check the [reviewer route](reviewer-readiness.md) before preparing design reviews.
+The guarded permit uses the triggered role set on the exact **design** revision.
+The merge gate uses fresh review records for the **implemented diff** and observed
+tests. Clearance and the owner's later approval of the exact permit are separate.
+
+In response to the owner's go-ahead for a scoped change, follow the
+[review handoff](review-handoff.md) and dispatch the required reviewers before
+preparing an implementation permit. Carry forward the private status record
+when resuming an interrupted task.
 
 From the governance checkout, the orchestrator prepares the request. Replace the
 example fields with inspected real evidence; the example grants no approval.

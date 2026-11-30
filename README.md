@@ -1,9 +1,9 @@
 # Engineering governance
 
-Shared coding and agentic-engineering policy, **unreleased candidate 1.1.0-rc.1**.
+Shared coding and agentic-engineering policy, **unreleased candidate 1.1.0-rc.2**.
 It preserves the original 38 requirements and adds 12 agentic requirements.
-Published 1.0.0-rc.1 and existing adopter pins remain unchanged. The candidate is
-tool-neutral; current shared-account credentials do not satisfy its identity target.
+Existing adopter pins remain unchanged. The candidate is tool-neutral and
+supports [solo agent review](docs/solo-agent-review.md) through an approved adapter.
 
 Start with [the policy](policy/engineering.md), [workflow rules](policy/workflow.md)
 and [the adoption guide](docs/adoption.md). The maintained requirement source is
@@ -40,6 +40,12 @@ and impact analysis. Adding a regression test routes the fix high under the
 accepted rule; use a focused full spec and the required review evidence.
 
 ## Adoption and trust
+
+New projects and adoption refreshes must complete the [required onboarding
+acceptance](docs/adoption.md#required-onboarding-acceptance) and retain a
+[project onboarding record](docs/onboarding-record.template.md). Configure,
+validate and explicitly activate the tested boundary; pulling this repository
+does not activate enforcement. The procedure is documented, not an automated installer.
 
 An adopting repository records an immutable source commit, version and manifest
 digest, vendors the exact release bundle and supplies a reviewed project adapter.

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "record_id": "REVIEW-EXAMPLE-001",
-  "policy_version": "1.1.0-rc.1",
+  "policy_version": "1.1.0-rc.2",
   "repository": "tmlau8/my-ea",
   "change_id": "FIX-EXAMPLE",
   "review_type": "adversarial",
