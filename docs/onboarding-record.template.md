@@ -13,6 +13,7 @@ out of Git. Use access-controlled evidence references where needed.
 
 | Field | Recorded value |
 |---|---|
+| Owner's review mode decision (`solo_agent` or `independent_authority`) | TODO |
 | Project / immutable repository ID / remote | TODO |
 | Accountable project owner / control operator | TODO |
 | Immutable governance onboarding guide reference | TODO; approved commit URL or accessible immutable copy |

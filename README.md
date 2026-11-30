@@ -1,9 +1,9 @@
 # Engineering governance
 
-Shared coding and agentic-engineering policy, **unreleased candidate 1.1.0-rc.1**.
+Shared coding and agentic-engineering policy, **unreleased candidate 1.1.0-rc.2**.
 It preserves the original 38 requirements and adds 12 agentic requirements.
-Published 1.0.0-rc.1 and existing adopter pins remain unchanged. The candidate is
-tool-neutral; current shared-account credentials do not satisfy its identity target.
+Existing adopter pins remain unchanged. The candidate is tool-neutral and
+supports [solo agent review](docs/solo-agent-review.md) through an approved adapter.
 
 Start with [the policy](policy/engineering.md), [workflow rules](policy/workflow.md)
 and [the adoption guide](docs/adoption.md). The maintained requirement source is

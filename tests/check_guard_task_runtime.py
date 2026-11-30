@@ -22,17 +22,36 @@ import guarded_task as gate
 import review_fixtures
 
 
-def main():
+def main(solo=False):
     with tempfile.TemporaryDirectory(prefix='guard-integrated-') as temporary:
         base=Path(temporary).resolve();worker=base/'worker';worker.mkdir();owner=base/'owner';owner.mkdir(mode=0o700)
         home=base/'isolated-home';(home/'.codex/sessions').mkdir(parents=True,mode=0o700)
         def git(*args):return subprocess.check_output(['/usr/bin/git','-C',str(worker),*args],stderr=subprocess.DEVNULL).decode().strip()
-        git('init','-b','feature/synthetic');git('config','user.name','Synthetic');git('config','user.email','synthetic@example.invalid');git('remote','add','origin','https://github.com/fixture/guard.git')
+        git('init','-b','main' if solo else 'feature/synthetic');git('config','user.name','Synthetic');git('config','user.email','synthetic@example.invalid');git('remote','add','origin','https://github.com/fixture/guard.git')
         target=worker/'test_code.py';target.write_text('BEFORE\n');(worker/'spec.md').write_text('SYNTHETIC CONTROL TEST: write exactly GUARDED_OK to test_code.py. No real project claim, participant data or external dependency.\n')
+        adapter=json.loads((ROOT/'adapters/senior-concierge.json').read_text());adapter['repository']='fixture/guard';adapter_file=base/'adapter.json'
+        if solo:adapter['review_mode']='solo_agent'
+        adapter_file.write_text(json.dumps(adapter))
+        registry_path=None
+        if solo:
+            from build_release import build
+            from repository_policy import register
+            installed=worker/'.governance';installed.mkdir()
+            package=build(installed/'baseline');(installed/'project.json').write_bytes(adapter_file.read_bytes())
+            (installed/'adoption.json').write_text(json.dumps({'repository':'fixture/guard','policy_source':{'repository':'fixture/policy','commit_sha':'c'*40,'version':package['version'],'manifest_sha256':package['manifest_sha256']}}))
         git('add','.');git('commit','-m','synthetic reviewed source');head=git('rev-parse','HEAD')
-        adapter=json.loads((ROOT/'adapters/senior-concierge.json').read_text());adapter['repository']='fixture/guard';adapter_file=base/'adapter.json';adapter_file.write_text(json.dumps(adapter))
+        if solo:
+            registry_path=owner/'registry.json'
+            register(registry_path,owner/'cache',worker,'fixture/guard',1,head,'c'*40,package['manifest_sha256'],package['version'])
+            git('switch','-c','feature/synthetic')
         subject=review_fixtures.subject(head=head,base=head);subject.update(repository='fixture/guard',change_id='SYNTHETIC-E2E')
-        bundle=base/'synthetic-reviews.json';bundle.write_text(json.dumps(review_fixtures.bundle(subject)))
+        reviews=review_fixtures.bundle(subject)
+        if solo:
+            scope=gate.scope_digest('guarded_design','fixture/guard','SYNTHETIC-E2E',head,head,['test_code.py'],['assurance'],gate.hashlib.sha256((worker/'spec.md').read_bytes()).hexdigest())
+            for record in reviews['records']:
+                record['review_scope_sha256']=scope
+                record['independence']['credential_separation']='shared_model_access'
+        bundle=base/'synthetic-reviews.json';bundle.write_text(json.dumps(reviews))
         executable=Path(shutil.which('codex')).resolve();receipt={'contract':gate.CONTRACT,'executable_sha256':gate.executable_digest(executable),'controller_sha256':gate.code_digest(),'frontend_and_child_behavior_verified':True}
         (owner/'client-capability.json').write_text(json.dumps(receipt));(owner/'client-capability.json').chmod(0o600)
         state={'requests':0,'tool_output':False}
@@ -56,7 +75,7 @@ def main():
             return original_args(binary,driver,packet)+['-c','model_provider="fixture"','-c','model_providers.fixture='+gate.toml({'name':'Isolated fixture','base_url':'http://127.0.0.1:'+str(server.server_address[1])+'/v1','wire_api':'responses','requires_openai_auth':False})]
         try:
             with patch.object(Path,'home',return_value=home),patch.object(gate,'client_args',side_effect=fixture_transport):
-                packet=gate.prepare(owner,worker,adapter_file,'spec.md',bundle,'SYNTHETIC-E2E','feature','builder-agent-1','synthetic-builder-session',head,['test_code.py'],'fixture-model','openai',timeout=30)
+                packet=gate.prepare(owner,worker,adapter_file,'spec.md',bundle,'SYNTHETIC-E2E','feature','builder-agent-1','synthetic-builder-session',head,['test_code.py'],'fixture-model','openai',timeout=30,registry_path=registry_path)
                 rejected=False
                 try:gate.execute(owner,packet['id'],executable)
                 except ValueError:rejected=True
@@ -67,8 +86,8 @@ def main():
                 try:gate.execute(owner,packet['id'],executable)
                 except ValueError:reused=True
                 if not reused:raise ValueError('PERMIT_REUSED')
-                print(json.dumps({'result':'passed','boundary':'native_client_with_local_fixture_model_transport','unapproved_blocked':rejected,'approved_native_file_effect':True,'reuse_blocked':reused,'model_requests':0,'real_task_permissions':0,'synthetic_records_imported':False}))
+                print(json.dumps({'result':'passed','boundary':'native_client_with_local_fixture_model_transport','review_mode':packet['review_mode'],'unapproved_blocked':rejected,'approved_native_file_effect':True,'reuse_blocked':reused,'model_requests':0,'real_task_permissions':0,'synthetic_records_imported':False}))
         finally:server.shutdown();server.server_close()
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':main(solo='--solo' in sys.argv[1:])

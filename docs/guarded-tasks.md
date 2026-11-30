@@ -1,5 +1,9 @@
 # Guarded task pilot
 
+For an adopted [solo project](solo-agent-review.md), use the approved adapter and
+registry. Guarded design reviews can come from agent sessions sharing model-service
+access. Inspect the returns before approving the exact permit in the owner terminal.
+
 Before claiming a new project's guarded route is ready, complete the
 [required onboarding acceptance](adoption.md#required-onboarding-acceptance),
 including its reviewer operating path, actual toolchain and dashboard checks.

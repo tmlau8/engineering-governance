@@ -40,6 +40,61 @@ class RepositoryTests(unittest.TestCase):
     def add_worktree(self,name='older branch',branch='feature/old'):
         path=self.home/name;command(self.root,'worktree','add','-b',branch,str(path),self.old);return path
 
+    def test_solo_guard_uses_approved_mode_and_exact_review_scope(self):
+        import guarded_task as guard
+        from review_fixtures import bundle, subject
+        from workflow.review_handoff import plan
+
+        project=self.root/'.governance/project.json'
+        adapter=self.home/'adapter.json'
+        mode=json.loads(project.read_text());mode['review_mode']='solo_agent'
+        adapter.write_text(json.dumps(mode));project.write_bytes(adapter.read_bytes())
+        command(self.root,'add','.governance/project.json');command(self.root,'commit','-m','Approve solo fixture')
+        adopted=command(self.root,'rev-parse','HEAD')
+        solo_registry=self.home/'private/solo.json'
+        register(solo_registry,self.cache,self.root,'fixture/repo',123,adopted,'c'*40,self.digest,self.version)
+        from repository_policy import verify_solo_adapter
+        old_worktree=self.add_worktree()
+        with self.assertRaisesRegex(ValueError,'SOLO_LOCAL_ADOPTION_CHANGED'):
+            verify_solo_adapter(solo_registry,'fixture/repo',adapter.read_bytes(),self.version,old_worktree)
+        command(self.root,'switch','-c','feature/review')
+        (self.root/'spec.md').write_text('Synthetic test scope.\n')
+        command(self.root,'add','spec.md');command(self.root,'commit','-m','Design fixture')
+        head=command(self.root,'rev-parse','HEAD')
+        paths=['Package.resolved']
+        with self.assertRaisesRegex(ValueError,'SOLO_ADAPTER_NOT_APPROVED'):
+            plan(self.root,adapter,'SOLO',head,'master','spec.md',paths,self.path)
+        handoff=plan(self.root,adapter,'SOLO',head,'master','spec.md',paths,solo_registry,['security'],['architecture'])
+        expected=subject(head,adopted,sorted(handoff['detected_triggers']))
+        expected.update(repository='fixture/repo',change_id='SOLO',review_scope_sha256=handoff['review_scope_sha256'])
+        reviews=bundle(expected)
+        for record in reviews['records']:
+            record['independence']['credential_separation']='shared_model_access'
+            record['review_scope_sha256']=expected['review_scope_sha256']
+        review_file=self.home/'reviews.json';review_file.write_text(json.dumps(reviews))
+        runtime=self.home/'guard';runtime.mkdir(mode=0o700)
+        (runtime/'client-capability.json').write_text('{}')
+
+        def prepare(writable):
+            return guard.prepare(runtime,self.root,adapter,'spec.md',review_file,'SOLO','feature',
+                                 expected['builder_id'],expected['builder_session_id'],adopted,writable,
+                                 'fixture','openai',default_branch='master',registry_path=solo_registry,
+                                 additional_triggers=['security'],specialists=['architecture'])
+
+        with self.assertRaisesRegex(ValueError,'REQUIRED_REVIEW_METADATA_MISSING_OR_INVALID'):
+            prepare(paths)
+        reviews['records'][-1]['specialist']='architecture'
+        review_file.write_text(json.dumps(reviews))
+        with self.assertRaisesRegex(ValueError,'REQUIRED_REVIEW_METADATA_MISSING_OR_INVALID'):
+            prepare(paths+['unreviewed.swift'])
+        packet=prepare(paths)
+        self.assertEqual(packet['review_mode'],'solo_agent')
+        self.assertEqual(packet['review_subject']['review_scope_sha256'],handoff['review_scope_sha256'])
+        guard.approve(runtime,packet['id'],guard.digest(packet))
+        solo_registry.write_bytes(self.path.read_bytes())
+        with self.assertRaisesRegex(ValueError,'SOLO_ADAPTER_NOT_APPROVED'):
+            guard.claim(runtime,packet['id'])
+
     def repin_fixture(self, version, status=None):
         """Authenticate a test bundle with the actual published 1.0 gate bytes."""
         baseline=self.root/'.governance/baseline'
@@ -58,7 +113,7 @@ class RepositoryTests(unittest.TestCase):
         if status:self.adoption['status']=status
         (self.root/'.governance/adoption.json').write_text(json.dumps(self.adoption))
         command(self.root,'add','.');command(self.root,'commit','-m','version compatibility fixture')
-        self.approved=command(self.root,'rev-parse','HEAD');self.path=self.home/'private/repinned.json'
+        self.approved=command(self.root,'rev-parse','HEAD');self.path=self.home/'private'/f'repinned-{version}.json'
         self.entry=register(self.path,self.cache,self.root,'fixture/repo',123,self.approved,'c'*40,self.digest,self.version)
 
     def runtime(self, legacy=False):

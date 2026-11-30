@@ -3,7 +3,7 @@
     {
       "schema_version": 1,
       "record_id": "SYNTHETIC-adversarial",
-      "policy_version": "1.1.0-rc.1",
+      "policy_version": "1.1.0-rc.2",
       "repository": "tmlau8/my-ea",
       "change_id": "FIX-EXAMPLE",
       "review_type": "adversarial",
@@ -117,7 +117,7 @@
     {
       "schema_version": 1,
       "record_id": "SYNTHETIC-quality",
-      "policy_version": "1.1.0-rc.1",
+      "policy_version": "1.1.0-rc.2",
       "repository": "tmlau8/my-ea",
       "change_id": "FIX-EXAMPLE",
       "review_type": "quality",
@@ -231,7 +231,7 @@
     {
       "schema_version": 1,
       "record_id": "SYNTHETIC-specialist",
-      "policy_version": "1.1.0-rc.1",
+      "policy_version": "1.1.0-rc.2",
       "repository": "tmlau8/my-ea",
       "change_id": "FIX-EXAMPLE",
       "review_type": "specialist",

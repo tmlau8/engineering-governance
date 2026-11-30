@@ -1,6 +1,11 @@
 # Review records: candidate contract and use
 
-This is the 1.1.0-rc.1 candidate. Publishing a version and upgrading an adopter
+In [solo agent mode](solo-agent-review.md), pass the approved `--project` and
+`--registry` to the validator. Use the returned scope digest and record the
+actual dispatch. `shared_model_access` is valid for that mode. Approval and
+release authority remain with the owner.
+
+This is the 1.1.0-rc.2 candidate. Publishing a version and upgrading an adopter
 remain separate actions. Current My EA stays pinned to 1.0.0-rc.1. The original
 38 requirements are preserved; CODE-039–050 add the agentic baseline.
 
@@ -71,8 +76,9 @@ accepts the same explicit operator input:
 
 The operator path is never taken from PR content. GitHub checks/account metadata
 and supplied review metadata retain distinct provenance. Without the required
-bundle, triggered merge/release evaluation fails closed. The fix-only automation
-scope remains unchanged; other profiles retain their standing full review obligations.
+bundle, triggered merge/release evaluation fails closed. Independent-authority
+mode retains fix-only automation. Solo mode supports all specified change kinds
+and uses `--registry` for approved solo policy/adapter verification.
 
 ## Interpret the result correctly
 

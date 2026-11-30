@@ -300,6 +300,7 @@ def worktrees(entry):
 
 def inspect(entry, cache):
     started=time.monotonic();approved=materialize(entry,cache); inventory=worktrees(entry);observations={};scopes=[]
+    review_mode=strict_json(regular_read(approved/'project.json',approved)).get('review_mode','independent_authority')
     for wid,w in inventory.items():
         if time.monotonic()-started>30:raise ResolutionError('AUDIT_TIME_LIMIT')
         root=w['root'];issues=[]
@@ -326,6 +327,7 @@ def inspect(entry, cache):
         label=re.sub(r'[^\w .()-]','_',root.name)[:120]
         observations[wid]={'repository':entry['repository'],'repository_id':entry['repository_id'],'workspace':label,'workspace_id':wid,
             'branch':w['branch'][:160],'head_sha':w['head'],'effective_policy_version':entry['policy_version'],
+            'review_mode':review_mode,
             'policy_source_revision':entry['policy_source_revision'],'approved_manifest_sha256':entry['manifest_sha256'],
             'local_status':'attention_required' if issues else 'local_metadata_matches','issues':sorted(set(issues)),
             'instruction_loading':'not_observed','startup_enforcement':'not_installed','merge_enforcement':'not_established',
@@ -390,6 +392,44 @@ def register_locked(path, cache, cwd, repository, repository_id, adoption_revisi
     return existing or entry
 
 
+def verify_solo_adapter(path, repository, adapter_raw, policy_version, workspace=None):
+    """A candidate-supplied adapter cannot select the solo review route."""
+    entries = [entry for entry in registry(path) if entry['repository'].casefold() == repository.casefold()]
+    if len(entries) != 1 or entries[0]['policy_version'] != policy_version:
+        raise ResolutionError('SOLO_ADOPTION_NOT_APPROVED')
+    entry = entries[0]
+    if workspace is not None:
+        root, common = identity(workspace)
+        if Path(path).resolve().is_relative_to(root) or not any(
+                w['root'] == root and w['common_dir'] == common and not w['missing']
+                for w in worktrees(entry).values()):
+            raise ResolutionError('SOLO_WORKSPACE_NOT_APPROVED')
+    source, files, manifest_raw, approved_adapter, approved_adoption = approved_sources(entry)
+    if approved_adapter != adapter_raw or strict_json(approved_adapter).get('review_mode') != 'solo_agent':
+        raise ResolutionError('SOLO_ADAPTER_NOT_APPROVED')
+    manifest = strict_json(manifest_raw)['files']
+    if workspace is not None:
+        local = root/'.governance'
+        try:
+            if (regular_read(local/'adoption.json', root) != approved_adoption or
+                    regular_read(local/'project.json', root) != approved_adapter):
+                raise ResolutionError('SOLO_LOCAL_ADOPTION_CHANGED')
+            verify_inventory(local/'baseline', {**manifest, 'manifest.json': entry['manifest_sha256']},
+                             'SOLO_LOCAL_ADOPTION_CHANGED', root)
+        except (OSError, ValueError, KeyError) as error:
+            raise ResolutionError('SOLO_LOCAL_ADOPTION_CHANGED') from error
+    installed = Path(__file__).resolve().parent.parent
+    for name in ('policy/gates.yaml', 'policy/engineering.md', 'policy/workflow.md',
+                 'policy/review-requirements.json', 'policy/requirements.json',
+                 'policy/schemas/review-record.schema.json', 'tooling/load_policy.py',
+                 'tooling/review_records.py', 'tooling/guarded_task.py', 'tooling/check_gate.py',
+                 'tooling/github_gate.py', 'tooling/repository_policy.py', 'tooling/guard_runtime.py'):
+        if (name not in files or hashlib.sha256(object_bytes(source, files[name], 'blob')).hexdigest() != manifest.get(name)
+                or hashlib.sha256((installed/name).read_bytes()).hexdigest() != manifest.get(name)):
+            raise ResolutionError('SOLO_POLICY_BYTES_CHANGED')
+    return {'adoption_revision': entry['adoption_revision'], 'manifest_sha256': entry['manifest_sha256']}
+
+
 def scope_for(cwd, scopes):
     try:
         value=Path(cwd).resolve(strict=True)
@@ -408,7 +448,9 @@ def preflight(path, cache, cwd, profile=None):
         selected=scope_for(cwd,scopes)
         if not selected:continue
         record=records[selected['workspace_id']]
-        enabled=strict_json(regular_read(approved/'baseline/policy/gates.yaml',approved))['enabled_profiles']
+        gates = strict_json(regular_read(approved/'baseline/policy/gates.yaml',approved))
+        adapter = strict_json(regular_read(approved/'project.json',approved))
+        enabled = gates['solo_enabled_profiles'] if adapter.get('review_mode') == 'solo_agent' else gates['enabled_profiles']
         reasons=list(record['issues'])
         if profile and profile not in enabled:reasons.append('PROFILE_AUTOMATION_UNAVAILABLE')
         return {'result':'blocked' if reasons else 'resolution_available','reasons':reasons,'workspace':record,

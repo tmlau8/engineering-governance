@@ -144,6 +144,44 @@ class GateTests(unittest.TestCase):
         f["release_authorization"] = {"actor": "tmlau8", "actor_type": "User", "commit": SHA, "reference": "release decision"}
         self.assertEqual(evaluate(POLICY, c, paths, "before_release", f)["result"], "metadata_conforming")
 
+    def test_solo_feature_merge_and_release_require_current_agent_review(self):
+        import copy
+        from review_fixtures import bundle, subject
+        policy = copy.deepcopy(POLICY)
+        policy['review_mode'] = 'solo_agent'
+        paths = ['Auth.swift']
+        c = change(); c['profile'] = 'feature'
+        row = next(row for row in policy['decisions'] if row['profile']=='feature' and row['risk']=='high')
+        for stage in ('before_delegation','before_merge','before_release'):
+            for name in row[stage]: c['evidence'].setdefault(name, 'Fixture evidence')
+        c['evidence']['planning'] = {'kind': row['planning'], 'reference': 'spec'}
+        f = facts(); expected = subject(SHA, 'b'*40, ['security']); expected['change_id'] = c['id']
+        f.update({k:expected[k] for k in ('base_sha','builder_id','builder_session_id')})
+        f['review_plan'] = {k:expected[k] for k in ('repository','change_id','head_sha','base_sha')}
+        f['review_plan'].update(additional_triggers=[],required_specialists=['architecture'])
+        report = evaluate(policy,c,paths,'before_merge',f)
+        self.assertEqual(report['result'],'failed')
+        scope = report['review_scope_sha256']
+        reviews = bundle(expected)
+        for record in reviews['records']:
+            record['review_scope_sha256'] = scope
+            record['independence']['credential_separation'] = 'shared_model_access'
+        reviews['records'][-1]['specialist'] = 'architecture'
+        f['review_bundle'] = reviews
+        self.assertEqual(evaluate(policy,c,paths,'before_merge',f)['result'],'metadata_conforming')
+        self.assertEqual(evaluate(policy,c,paths,'before_release',f)['result'],'failed')
+        f['release_authorization'] = {'actor':'tmlau8','actor_type':'User','commit':SHA,'reference':'fixture owner decision'}
+        self.assertEqual(evaluate(policy,c,paths,'before_release',f)['result'],'metadata_conforming')
+        self.assertEqual(evaluate(policy,c,paths+['other.swift'],'before_release',f)['result'],'failed')
+        record = reviews['records'][0]
+        record['independence']['credential_separation'] = 'shared'
+        self.assertEqual(evaluate(policy,c,paths,'before_release',f)['result'],'failed')
+        record['independence']['credential_separation'] = 'shared_model_access'
+        record['reviewer']['session_id'] = reviews['records'][1]['reviewer']['session_id']
+        self.assertEqual(evaluate(policy,c,paths,'before_merge',f)['result'],'failed')
+        record['reviewer']['session_id'] = expected['builder_session_id']
+        self.assertEqual(evaluate(policy,c,paths,'before_merge',f)['result'],'failed')
+
 
 if __name__ == "__main__":
     unittest.main()

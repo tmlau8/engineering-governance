@@ -1,5 +1,10 @@
 # Establish the reviewer route before guarded development
 
+The route rehearsal below describes independent-authority mode. For [solo
+agent review](solo-agent-review.md), the command reports the required agent
+dispatches. Establish readiness by observing the distinct assignments and their
+returned review records.
+
 The project orchestrator owns reviewer setup and records it during onboarding.
 Provision access through an independent identity and exercise the real route
 before declaring guarded development ready.

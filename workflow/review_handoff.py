@@ -9,13 +9,13 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tooling"))
 
 from guarded_task import bytes_of, code_digest, digest, safe_path, source
-from repository_policy import git, remote_repository
-from review_records import SHA, load_requirements
+from repository_policy import git, remote_repository, verify_solo_adapter
+from review_records import SHA, load_requirements, scope_digest, specialist_names
 from load_policy import load_policy
 from check_gate import matches
 
 
-def plan(workspace, adapter, task, head, default_branch, spec, writable):
+def plan(workspace, adapter, task, head, default_branch, spec, writable, registry=None, additional_triggers=(), specialists=()):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", task) or not SHA.fullmatch(head):
         raise ValueError("INVALID_TASK_OR_REVISION")
     snapshot = source(workspace, default_branch)
@@ -30,7 +30,7 @@ def plan(workspace, adapter, task, head, default_branch, spec, writable):
     config = load_policy(project_path=adapter)
     if config["pilot_repository"].lower() != remote_repository(root):
         raise ValueError("ADAPTER_REPOSITORY_MISMATCH")
-    if adapter_hash != hashlib.sha256(bytes_of(adapter)).hexdigest():
+    if adapter_hash != config['project_adapter_sha256']:
         raise ValueError("ADAPTER_CHANGED")
     safe_path(root, spec)
     if spec not in snapshot["files"]:
@@ -50,6 +50,10 @@ def plan(workspace, adapter, task, head, default_branch, spec, writable):
         matched = [path for path in paths if any(matches(path, pattern) for pattern in trigger["paths"])]
         if matched:
             triggers[trigger["id"]] = matched
+    if not set(additional_triggers) <= {t['id'] for t in config['triggers']}:
+        raise ValueError('UNKNOWN_ADDITIONAL_REVIEW_TRIGGER')
+    for name in additional_triggers:
+        triggers.setdefault(name, [])
     required = load_requirements()
     assignments = []
     if triggers:
@@ -67,6 +71,18 @@ def plan(workspace, adapter, task, head, default_branch, spec, writable):
         "spec": spec, "spec_sha256": snapshot["files"][spec], "writable": paths,
         "detected_triggers": triggers, "path_based_assignments": assignments,
     }
+    if config['review_mode']=='solo_agent':
+        if not registry:
+            raise ValueError('SOLO_ADOPTION_NOT_APPROVED')
+        packet['review_adoption_pin']=verify_solo_adapter(registry, packet['repository'], bytes_of(adapter), config['version'], root)
+        packet['review_mode']='solo_agent'
+        packet['additional_triggers']=sorted(set(additional_triggers))
+        packet['required_specialists']=specialist_names(specialists)
+        if specialists and not triggers:
+            raise ValueError('SPECIALIST_REQUIRES_REVIEW_TRIGGER')
+        packet['review_scope_sha256']=scope_digest('guarded_design',packet['repository'],task,head,packet['base_sha'],paths,triggers,packet['spec_sha256'],specialists)
+    elif specialists:
+        raise ValueError('NAMED_SPECIALISTS_REQUIRE_SOLO_MODE')
     return {**packet, "handoff_digest": digest(packet), "state": "review_planned",
             "build_authority": "none", "reviewer_authority": "unverified"}
 
@@ -76,10 +92,13 @@ def main():
     for field in ("workspace", "adapter", "task", "head", "default-branch", "spec"):
         parser.add_argument("--" + field, required=True)
     parser.add_argument("--write", action="append", required=True)
+    parser.add_argument('--registry', type=Path)
+    parser.add_argument('--additional-trigger', action='append', default=[])
+    parser.add_argument('--specialist', action='append', default=[])
     args = parser.parse_args()
     try:
         result = plan(args.workspace, args.adapter, args.task, args.head,
-                      args.default_branch, args.spec, args.write)
+                      args.default_branch, args.spec, args.write, args.registry, args.additional_trigger, args.specialist)
     except (OSError, ValueError, KeyError) as error:
         reason = str(error)
         print(json.dumps({"state": "review_planning_blocked", "reason": reason

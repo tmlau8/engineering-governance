@@ -14,9 +14,9 @@ reviewed adapter. Scenarios test this structure; they do not define it.
 | Feature / low | Full spec, parent design and closure criteria | Checks, acceptance, child-to-parent scope | Readiness, recovery, authority, parent closure |
 | Feature / high | Same plus risk/review plan | Same plus risk review | Same plus containment/follow-up |
 
-`gates.yaml` is the executable table. Only fix automation is enabled in this trial.
-Other profiles still obey the common policy and their existing project workflows;
-the pilot checker refuses to certify unsupported profiles. Later gates recheck
+`gates.yaml` is the executable table. Approved solo agent mode covers all three
+profiles. Independent-authority mode retains the fix-only automation trial.
+All profiles obey the common policy and project rules. Later gates recheck
 earlier prerequisites. Merge, release and observed outcome are distinct events.
 
 ## High risk

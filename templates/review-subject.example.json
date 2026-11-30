@@ -1,7 +1,7 @@
 {
   "repository": "tmlau8/my-ea",
   "change_id": "FIX-EXAMPLE",
-  "policy_version": "1.1.0-rc.1",
+  "policy_version": "1.1.0-rc.2",
   "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "trigger_ids": [

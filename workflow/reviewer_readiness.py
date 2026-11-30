@@ -114,18 +114,28 @@ def preflight(workspace, registry_path, handoff_path, specialists):
         raise ValueError('TRUSTED_EXTERNAL_ADAPTER_REQUIRED')
     subject = loads(bytes_of(handoff_path))
     expected = plan(root, path, subject['task'], subject['head_sha'], subject['default_branch'],
-                    subject['spec'], subject['writable'])
+                    subject['spec'], subject['writable'], registry_path, subject.get('additional_triggers', ()),
+                    subject.get('required_specialists', ()))
     if subject != expected:
         raise ValueError('REVIEW_HANDOFF_CHANGED_REPLAN')
     if entry['policy_version'] != expected['policy_version']:
         raise ValueError('REVIEW_POLICY_VERSION_CHANGED')
-    roles = requested_roles(expected, specialists)
+    roles = requested_roles(expected, [*specialists, *expected.get('required_specialists', [])])
     evidence = Path(git(root, 'config', '--local', '--get', 'governance.review-evidence-dir').decode().strip())
     if not evidence.is_absolute() or evidence.resolve().is_relative_to(root) or evidence.is_symlink():
         raise ValueError('PRIVATE_EVIDENCE_DIRECTORY_REQUIRED')
     info = evidence.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
         raise ValueError('PRIVATE_EVIDENCE_DIRECTORY_REQUIRED')
+    if expected.get('review_mode')=='solo_agent':
+        if set(specialists)-set(expected['required_specialists']):
+            raise ValueError('REVIEW_HANDOFF_CHANGED_REPLAN')
+        return {'status': 'agent_review_dispatch_required' if roles else 'reviewer_roles_not_inferred',
+                'review_mode': 'solo_agent', 'checkpoint': 'guarded_prebuild_design_review',
+                'head_sha': expected['head_sha'], 'task': expected['task'],
+                'review_scope_sha256': expected['review_scope_sha256'],
+                'slots': {name: {'status': 'dispatch_agent'} for name in sorted(roles)},
+                'next_owner': 'orchestrator', 'build_authority': 'none'}
     # Each project maintains its own roster inside the private task evidence root.
     location = evidence / repo.partition('/')[0] / repo.partition('/')[2]
     if location.resolve() != location or (location.exists() and not location.is_dir()):
@@ -161,7 +171,7 @@ def main():
                   'reason': reason if re.fullmatch(r'[A-Z0-9_]{1,80}', reason) else 'REVIEW_ROUTE_INPUT_UNAVAILABLE',
                   'build_authority': 'none'}
     print(json.dumps(result, indent=2))
-    return 0 if result['status'] == 'reviewer_route_evidence_recorded' else 1
+    return 0 if result['status'] in ('reviewer_route_evidence_recorded', 'agent_review_dispatch_required') else 1
 
 
 if __name__ == '__main__':

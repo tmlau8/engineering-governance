@@ -26,7 +26,9 @@ findings and decision reference. Review clearance stays with its original revisi
 2. Resolve the approved external checkout using the project's `governance.checkout`
    local Git setting. In that checkout, read `docs/reviewer-readiness.md` and run
    `workflow/reviewer_readiness.py`. The adopted local copy does not include that
-   external guide or tool. Investigate missing or stale slots as
+   external guide or tool. In solo mode the check emits the required agent
+   assignments. Dispatch them and inspect the returns. For independent-authority
+   projects, investigate missing or stale authorised reviewer slots as
    reviewer setup work. Map path-triggered assignments to the project roster. Apply
    property-based requirements from the project workflow. When only semantic
    triggers apply, dispatch their specialists and the required adversarial and
